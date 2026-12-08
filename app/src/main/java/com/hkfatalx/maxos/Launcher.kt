@@ -55,7 +55,11 @@ private const val FIRST_HOME = 1
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
+    val blue = Color(0xFF4C6FFF)
+    val track = Color(0x554C6FFF)
+    val scheme = if (isSystemInDarkTheme()) darkColorScheme(primary = blue, onPrimary = Color.White, secondaryContainer = track)
+        else lightColorScheme(primary = blue, onPrimary = Color.White, secondaryContainer = track)
+    MaterialTheme(scheme, content = content)
 }
 
 /** Translucent "glass": cheap on weak phones, no live blur. */
@@ -109,7 +113,7 @@ fun LauncherScreen(
     val screen = LocalConfiguration.current.screenHeightDp
     // How many icon rows fit, so nothing is cut on small screens or big fonts.
     val rowHeight = 80 + (16 * fontScale).toInt()
-    val firstRows = ((screen - 170 * fontScale.toInt() - 230) / rowHeight).coerceIn(2, 6)
+    val firstRows = ((screen - (170 * fontScale).toInt() - 160) / rowHeight).coerceIn(2, 6)
     val otherRows = ((screen - 200) / rowHeight).coerceIn(3, 7)
     val first = homeApps.take(firstRows * 4)
     val rest = homeApps.drop(firstRows * 4).chunked(otherRows * 4)
