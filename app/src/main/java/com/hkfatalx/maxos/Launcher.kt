@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.sp
 
 private enum class Panel { NONE, CONTROL, ROCKET }
 
+// Kept outside the panel so it survives closing and reopening it.
+private var torch by mutableStateOf(false)
+
 /** Translucent "glass": cheap on weak phones, no live blur. */
 private fun Modifier.glass(opacity: Float, radius: Int = 28): Modifier {
     val shape = RoundedCornerShape(radius.dp)
@@ -356,7 +359,6 @@ private fun ControlCenter(glass: Float, setGlass: (Float) -> Unit, openRocket: (
     val audio = remember { context.getSystemService(AudioManager::class.java) }
     val max = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
-    var torch by remember { mutableStateOf(false) }
 
     @Composable
     fun RowScope.tile(text: Int, active: Boolean = false, action: () -> Unit) =
