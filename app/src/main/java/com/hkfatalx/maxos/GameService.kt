@@ -34,6 +34,7 @@ class GameService : Service() {
     private var current: String? = null
     private var checkedAt = 0L
     private var apps = emptyList<AppEntry>()
+    private var testUntil = 0L
 
     private val windows by lazy { getSystemService(WindowManager::class.java) }
 
@@ -73,6 +74,10 @@ class GameService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == TEST) {
+            testUntil = System.currentTimeMillis() + 20_000
+            if (bubble == null && panel == null) showBubble()
+        }
         return START_STICKY
     }
 
@@ -81,7 +86,7 @@ class GameService : Service() {
         lastResumed(checkedAt)?.let { current = it }
         checkedAt = now - 1000
         val game = current
-        if (game != null && isGame(game)) {
+        if (now < testUntil || (game != null && isGame(game))) {
             if (bubble == null && panel == null) showBubble()
         } else {
             hide()
@@ -203,6 +208,12 @@ class GameService : Service() {
 
     companion object {
         private const val STOP = "stop"
+        private const val TEST = "test"
+
+        /** Shows the button for 20 seconds so the user can check it works. */
+        fun test(context: Context) {
+            runCatching { context.startForegroundService(Intent(context, GameService::class.java).setAction(TEST)) }
+        }
 
         private fun ready(context: Context) = Store(context).gameAssistant &&
             context.hasUsageAccess() && Settings.canDrawOverlays(context)

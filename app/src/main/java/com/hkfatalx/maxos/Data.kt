@@ -19,12 +19,13 @@ data class AppEntry(
     val component: ComponentName,
     val category: Int,
     val icon: ImageBitmap,
+    val installed: Long,
 )
 
 /** Call off the main thread: decodes every icon once at a fixed size. */
 fun loadApps(context: Context): List<AppEntry> {
     val launcher = context.getSystemService(LauncherApps::class.java)
-    val size = (60 * context.resources.displayMetrics.density).toInt()
+    val size = (68 * context.resources.displayMetrics.density).toInt()
     val collator = Collator.getInstance()
     return launcher.getActivityList(null, Process.myUserHandle())
         .map {
@@ -34,6 +35,7 @@ fun loadApps(context: Context): List<AppEntry> {
                 component = it.componentName,
                 category = it.applicationInfo.category,
                 icon = render(it.getIcon(0), size).asImageBitmap(),
+                installed = it.firstInstallTime,
             )
         }
         .sortedWith { a, b -> collator.compare(a.label, b.label) }
@@ -80,6 +82,27 @@ class Store(context: Context) {
     var protectedApps: Set<String>
         get() = prefs.getStringSet("protected", emptySet()).orEmpty().toSet()
         set(value) = prefs.edit().putStringSet("protected", value).apply()
+
+    var games: Set<String>
+        get() = prefs.getStringSet("games", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("games", value).apply()
+
+    var iconSize: Int
+        get() = prefs.getInt("iconSize", 60)
+        set(value) = prefs.edit().putInt("iconSize", value).apply()
+
+    var labels: Boolean
+        get() = prefs.getBoolean("labels", true)
+        set(value) = prefs.edit().putBoolean("labels", value).apply()
+
+    val city: String get() = prefs.getString("city", "").orEmpty()
+    val coordinates: String get() = prefs.getString("coordinates", "").orEmpty()
+    fun setCity(name: String, coordinates: String) =
+        prefs.edit().putString("city", name).putString("coordinates", coordinates).apply()
+
+    var updateSnoozedAt: Long
+        get() = prefs.getLong("snooze", 0L)
+        set(value) = prefs.edit().putLong("snooze", value).apply()
 
     var glass: Float
         get() = prefs.getFloat("glass", 0.35f)

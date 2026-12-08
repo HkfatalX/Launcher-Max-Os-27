@@ -11,7 +11,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,7 +19,9 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private var apps by mutableStateOf(emptyList<AppEntry>())
     private var homePresses by mutableIntStateOf(0)
-    private var glass by mutableFloatStateOf(0.35f)
+    private var settings by mutableIntStateOf(0)
+    private var update by mutableStateOf<Release?>(null)
+    private var checkedUpdateAt = 0L
     private val stopQueue = ArrayDeque<String>()
     private var waitingForReturn = false
     private val worker = Executors.newSingleThreadExecutor()
@@ -41,8 +42,37 @@ class MainActivity : ComponentActivity() {
         getSystemService(LauncherApps::class.java).registerCallback(packageCallback, main)
         reload()
         val store = Store(this)
-        glass = store.glass
-        setContent { AppTheme { LauncherScreen(apps, store, glass, homePresses, ::forceStopQueue) } }
+        setContent {
+            AppTheme {
+                LauncherScreen(apps, store, settings, homePresses, ::forceStopQueue)
+                update?.let { release ->
+                    Sheet({ snooze() }, top = false) { UpdateContent(release) { snooze() } }
+                }
+            }
+        }
+    }
+
+    /**
+     * Only for builds signed with the fixed key (others cannot install over themselves).
+     * At most every 6 hours, and quiet for a day after "Later".
+     */
+    private fun checkForUpdate() {
+        if (!resources.getBoolean(R.bool.fixed_key)) return
+        val now = System.currentTimeMillis()
+        if (now - checkedUpdateAt < 6 * 60 * 60_000L) return
+        if (now - Store(this).updateSnoozedAt < 24 * 60 * 60_000L) return
+        checkedUpdateAt = now
+        worker.execute {
+            val found = runCatching { findUpdate() }
+            main.post {
+                if (found.isSuccess) update = found.getOrNull() else checkedUpdateAt = 0L
+            }
+        }
+    }
+
+    private fun snooze() {
+        Store(this).updateSnoozedAt = System.currentTimeMillis()
+        update = null
     }
 
     private fun reload() {
@@ -72,7 +102,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Settings may have changed it.
-        glass = Store(this).glass
+        settings++
+        checkForUpdate()
         GameService.sync(this)
         if (waitingForReturn) {
             waitingForReturn = false

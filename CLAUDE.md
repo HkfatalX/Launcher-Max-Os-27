@@ -10,6 +10,7 @@ Launcher Android estilo iOS, sem anúncios. Responder em português; o dono usa 
 - Widgets.kt: relógio, bateria, calendário, data
 - Usage.kt: acesso ao uso, apps protegidos · GameService.kt: botão no jogo · Tools.kt: ferramentas e VPN
 - tests/smoke.sh + workflow Test: emulador; prints no branch ci-screens
+- Update.kt/UpdateUi.kt: atualização pelo GitHub Releases (aviso só com chave fixa) · Weather.kt: Open-Meteo · Search.kt: busca
 - Data.kt: apps, ícones e layout salvo · System.kt: chamadas ao Android
 - Textos: res/values (en), values-pt, values-es
 
@@ -30,4 +31,4 @@ Gradle 8.10.2, AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01, SDK 35, min 26.
 - Seguir tema claro/escuro, tamanho da fonte e idioma do Android.
 
 ## Pendências
-Arrastar ícones, pastas, clima, widgets de terceiros, mais idiomas, chave de assinatura fixa.
+Arrastar ícones, pastas, widgets de terceiros, mais idiomas, chave de assinatura fixa.

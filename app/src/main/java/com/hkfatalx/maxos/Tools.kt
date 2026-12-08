@@ -77,6 +77,10 @@ fun GameAssistant(store: Store, resumes: Int, askNotifications: () -> Unit) {
     Help(R.string.game_about)
     if (!usage) MenuButton(stringResource(R.string.allow_usage)) { context.open(usageAccessIntent()) }
     if (!overlay) MenuButton(stringResource(R.string.allow_overlay)) { context.open(context.overlayIntent()) }
+    if (!usage || !overlay) {
+        Help(R.string.restricted_help)
+        MenuButton(stringResource(R.string.app_info)) { context.open(detailsIntent(context.packageName)) }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.game_enable), color = Fg, modifier = Modifier.weight(1f))
         Switch(
@@ -89,6 +93,12 @@ fun GameAssistant(store: Store, resumes: Int, askNotifications: () -> Unit) {
             },
             enabled = usage && overlay,
         )
+    }
+    if (enabled && usage && overlay) {
+        MenuButton(stringResource(R.string.game_test)) {
+            GameService.test(context)
+            context.toast(R.string.game_test_hint)
+        }
     }
 }
 
@@ -115,4 +125,33 @@ fun VpnSection() {
     )
     MenuButton(stringResource(R.string.vpn_proton)) { store("ch.protonvpn.android") }
     MenuButton(stringResource(R.string.vpn_warp)) { store("com.cloudflare.onedotonedotonedotone") }
+}
+
+/** Some games do not tell Android they are games; the user can mark them here. */
+@Composable
+fun GameList(store: Store) {
+    val context = LocalContext.current
+    var apps by remember { mutableStateOf(emptyList<AppEntry>()) }
+    var marked by remember { mutableStateOf(store.games) }
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.Default) { loadApps(context).distinctBy { it.component.packageName } }
+    }
+    Title(stringResource(R.string.games_list))
+    Help(R.string.games_list_help)
+    apps.forEach { app ->
+        val name = app.component.packageName
+        val automatic = remember(name) { name !in store.games && context.isGame(name) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(app.icon, null, Modifier.size(36.dp))
+            Text(app.label, color = Fg, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+            Switch(
+                automatic || name in marked,
+                {
+                    marked = if (it) marked + name else marked - name
+                    store.games = marked
+                },
+                enabled = !automatic,
+            )
+        }
+    }
 }

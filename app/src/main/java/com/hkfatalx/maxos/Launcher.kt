@@ -53,6 +53,9 @@ private enum class Panel { NONE, CONTROL, ROCKET }
 /** Page 0 is the widget screen, 1..n are home pages, the last one is the library. */
 private const val FIRST_HOME = 1
 
+private data class IconStyle(val size: Int = 60, val labels: Boolean = true)
+private val LocalIcons = compositionLocalOf { IconStyle() }
+
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     val blue = Color(0xFF4C6FFF)
@@ -76,11 +79,17 @@ private fun Modifier.glass(opacity: Float, radius: Int = 28): Modifier {
 fun LauncherScreen(
     apps: List<AppEntry>,
     store: Store,
-    glass: Float,
+    settings: Int,
     homePresses: Int,
     forceStop: (List<String>) -> Unit,
 ) {
     val context = LocalContext.current
+    // Read again every time the launcher comes back from the settings screen.
+    val glass = remember(settings) { store.glass }
+    val icons = remember(settings) { IconStyle(store.iconSize, store.labels) }
+    var searching by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<String?>(null) }
     val byKey = remember(apps) { apps.associateBy { it.key } }
     var dock by remember { mutableStateOf(store.list("dock") ?: emptyList()) }
     var home by remember { mutableStateOf(store.list("home") ?: emptyList()) }
@@ -106,13 +115,27 @@ fun LauncherScreen(
         context.launch(it)
     }
     val hold: (AppEntry) -> Unit = { menuFor = it }
+    // Edit mode: tap one icon, then another, to swap their places.
+    val pick: (AppEntry) -> Unit = { app ->
+        val chosen = picked
+        when {
+            chosen == null -> picked = app.key
+            chosen == app.key -> picked = null
+            else -> {
+                if (chosen in home && app.key in home) setHome(home.swapped(chosen, app.key))
+                else if (chosen in dock && app.key in dock) setDock(dock.swapped(chosen, app.key))
+                picked = null
+            }
+        }
+    }
+    fun stopEditing() { editing = false; picked = null }
 
     val homeApps = home.mapNotNull { byKey[it] }
     val suggestions = (recent + home).distinct().mapNotNull { byKey[it] }.take(8)
     val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
     val screen = LocalConfiguration.current.screenHeightDp
     // How many icon rows fit, so nothing is cut on small screens or big fonts.
-    val rowHeight = 80 + (16 * fontScale).toInt()
+    val rowHeight = icons.size + 20 + (16 * fontScale).toInt()
     val firstRows = ((screen - (170 * fontScale).toInt() - 160) / rowHeight).coerceIn(2, 6)
     val otherRows = ((screen - 200) / rowHeight).coerceIn(3, 7)
     val first = homeApps.take(firstRows * 4)
@@ -127,6 +150,8 @@ fun LauncherScreen(
         if (homePresses > 0) {
             panel = Panel.NONE
             menuFor = null
+            searching = false
+            stopEditing()
             pager.animateScrollToPage(FIRST_HOME)
         }
     }
@@ -135,6 +160,7 @@ fun LauncherScreen(
         when {
             menuFor != null -> menuFor = null
             panel != Panel.NONE -> panel = Panel.NONE
+            editing -> stopEditing()
             else -> scope.launch { pager.animateScrollToPage(FIRST_HOME) }
         }
     }
@@ -150,6 +176,7 @@ fun LauncherScreen(
         }
     }
 
+    CompositionLocalProvider(LocalIcons provides icons) {
     Box(
         Modifier.fillMaxSize().drawBehind {
             drawRect(Color.Black, alpha = 0.6f * kotlin.math.abs(outside()).coerceAtMost(1f))
@@ -163,24 +190,33 @@ fun LauncherScreen(
                     Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {
+                            // Swipe down: right side opens the control center, elsewhere the search.
                             var total = 0f
+                            var right = false
                             detectVerticalDragGestures(
-                                onDragStart = { total = 0f },
-                                onDragEnd = { if (total > 120f) panel = Panel.CONTROL },
+                                onDragStart = { total = 0f; right = it.x > size.width * 0.66f },
+                                onDragEnd = {
+                                    if (total > 120f) {
+                                        if (right) panel = Panel.CONTROL else searching = true
+                                    }
+                                },
                             ) { _, amount -> total += amount }
                         }
-                        .pointerInput(Unit) { detectTapGestures(onLongPress = { panel = Panel.CONTROL }) }
+                        .pointerInput(Unit) { detectTapGestures(onLongPress = { editing = true }) }
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (page == FIRST_HOME) {
                         Row(Modifier.height((150 * fontScale).dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            ClockWidget(Modifier.weight(1f).fillMaxHeight())
+                            WeatherWidget(Modifier.weight(1f).fillMaxHeight())
                             DateWidget(Modifier.weight(1f).fillMaxHeight())
                         }
-                        AppRows(first, open, hold)
+                        if (editing) EditableRows(first, picked, pick) { setHome(home - it) }
+                        else AppRows(first, open, hold)
                     } else {
-                        AppRows(rest.getOrElse(page - FIRST_HOME - 1) { emptyList() }, open, hold)
+                        val shown = rest.getOrElse(page - FIRST_HOME - 1) { emptyList() }
+                        if (editing) EditableRows(shown, picked, pick) { setHome(home - it) }
+                        else AppRows(shown, open, hold)
                     }
                 }
             }
@@ -205,8 +241,9 @@ fun LauncherScreen(
                     .widthIn(max = 520.dp).fillMaxWidth().glass(glass, 32).padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                dock.mapNotNull { byKey[it] }.forEach {
-                    AppIcon(it, false, Modifier.weight(1f), open, hold)
+                dock.mapNotNull { byKey[it] }.forEach { app ->
+                    if (editing) Editable(app, picked, Modifier.weight(1f), false, pick) { setDock(dock - it) }
+                    else AppIcon(app, false, Modifier.weight(1f), open, hold)
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Box(
@@ -217,6 +254,11 @@ fun LauncherScreen(
                 }
             }
         }
+
+        if (editing) Box(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) {
+            MenuButton(stringResource(R.string.done), Modifier.width(130.dp), active = true) { stopEditing() }
+        }
+        if (searching) SearchScreen(apps, suggestions, open) { searching = false }
 
         when (panel) {
             Panel.CONTROL -> Sheet({ panel = Panel.NONE }, top = true) {
@@ -252,10 +294,48 @@ fun LauncherScreen(
                         if (installed.size < 4) setDock(installed + app.key) else context.toast(R.string.dock_full)
                     }
                 }
+                item(R.string.edit_screen) { editing = true }
                 item(R.string.app_info) { context.open(detailsIntent(app.component.packageName)) }
                 item(R.string.uninstall) { context.open(uninstallIntent(app.component.packageName)) }
             }
         }
+    }
+    }
+}
+
+private fun List<String>.swapped(a: String, b: String): List<String> =
+    map { if (it == a) b else if (it == b) a else it }
+
+@Composable
+private fun EditableRows(apps: List<AppEntry>, picked: String?, pick: (AppEntry) -> Unit, remove: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        apps.chunked(4).forEach { row ->
+            Row {
+                row.forEach { Editable(it, picked, Modifier.weight(1f), true, pick, remove) }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Editable(
+    app: AppEntry,
+    picked: String?,
+    modifier: Modifier,
+    label: Boolean,
+    pick: (AppEntry) -> Unit,
+    remove: (String) -> Unit,
+) {
+    Box(modifier) {
+        val selected = if (picked == app.key) Modifier.background(Color.White.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+            else Modifier
+        AppIcon(app, label, Modifier.fillMaxWidth().then(selected), pick, pick)
+        Box(
+            Modifier.align(Alignment.TopStart).padding(start = 4.dp).size(26.dp)
+                .background(Color(0xE6606478), CircleShape).clickable { remove(app.key) },
+            contentAlignment = Alignment.Center,
+        ) { Text("−", color = Color.White, fontSize = 18.sp) }
     }
 }
 
@@ -339,9 +419,9 @@ private fun AppIcon(
         // Shrinks to the available cell, never larger than 60dp.
         Image(
             app.icon, app.label,
-            Modifier.widthIn(max = 60.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(23)),
+            Modifier.widthIn(max = LocalIcons.current.size.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(23)),
         )
-        if (label) Text(
+        if (label && LocalIcons.current.labels) Text(
             app.label, color = Color.White, fontSize = 12.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 6f)),
@@ -361,8 +441,11 @@ private fun Library(
     var query by remember { mutableStateOf("") }
     val found = remember(apps, query) { apps.filter { it.label.contains(query.trim(), ignoreCase = true) } }
     val categories = remember(apps) { apps.groupBy { categoryName(it.category) } }
-    val groups = if (suggestions.isEmpty()) categories
-        else linkedMapOf(R.string.suggestions to suggestions) + categories
+    val newest = remember(apps) { apps.sortedByDescending { it.installed }.take(8) }
+    val top = linkedMapOf<Int, List<AppEntry>>()
+    if (suggestions.isNotEmpty()) top[R.string.suggestions] = suggestions
+    if (newest.isNotEmpty()) top[R.string.recently_added] = newest
+    val groups = top + categories
     var openGroup by remember { mutableStateOf<Int?>(null) }
     BackHandler(openGroup != null || query.isNotEmpty()) { openGroup = null; query = "" }
     val columns = if (LocalConfiguration.current.screenWidthDp >= 600) 4 else 2

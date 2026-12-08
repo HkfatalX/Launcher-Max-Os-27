@@ -13,6 +13,7 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0.$versionCode"
+        resValue("bool", "fixed_key", (keystorePath != null).toString())
     }
     signingConfigs {
         if (keystorePath != null) create("release") {

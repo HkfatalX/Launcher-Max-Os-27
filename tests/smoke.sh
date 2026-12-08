@@ -21,13 +21,20 @@ adb shell input keyevent HOME; sleep 2
 adb shell input swipe $((W/2)) $((H/4)) $((W/2)) $((H*3/4)) 300; shot 5-central
 adb shell input keyevent BACK
 adb shell am start -n $P/.SetupActivity; shot 6-config
-adb shell input swipe $((W/2)) $((H*5/6)) $((W/2)) $((H/6)) 300; shot 7-config-mais
-adb shell cmd uimode night yes; adb shell input keyevent HOME; shot 8-escuro
+adb shell am start -n $P/.SetupActivity --es page look; shot 7-aparencia
+adb shell am start -n $P/.SetupActivity --es page game; shot 8-assistente
+# Busca: deslizar para baixo no lado esquerdo do inicio.
+adb shell input keyevent HOME; sleep 2
+adb shell input swipe $((W/4)) $((H*2/5)) $((W/4)) $((H*4/5)) 300; shot 9-busca
+adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
+adb shell input swipe $((W/2)) $((H*7/10)) $((W/2)) $((H*7/10)) 900; shot a-editar
 adb root; sleep 5
-# Turn the game assistant on directly, then open our screen so it starts the service.
+# Assistente: marca o app Configuracoes como jogo, liga o servico e abre esse app.
 adb shell am force-stop $P
-adb shell "sed -i 's#</map>#<boolean name=\"game\" value=\"true\" /></map>#' /data/data/$P/shared_prefs/layout.xml"
+adb shell "sed -i 's#</map>#<boolean name=\"game\" value=\"true\" /><set name=\"games\"><string>com.android.settings</string></set></map>#' /data/data/$P/shared_prefs/layout.xml"
 adb shell am start -n $P/.SetupActivity; sleep 8
+adb shell am start -a android.settings.SETTINGS; shot b-botao-no-jogo
+adb shell input swipe 45 $((H/4+150)) 45 $((H/4+150)) 1200; shot c-menu-no-jogo
 adb shell dumpsys activity services $P | grep -E "ServiceRecord|isForeground" | tee shots/servico.txt
 adb logcat -d | grep -E -A25 "FATAL EXCEPTION|ANR in $P" > shots/crash.txt
 if grep -q "$P" shots/crash.txt; then cat shots/crash.txt; exit 1; fi

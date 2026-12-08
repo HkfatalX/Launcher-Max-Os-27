@@ -39,7 +39,7 @@ private fun Context.essentialPackages(): Set<String> {
     )
 }
 
-fun Context.isGame(name: String): Boolean = try {
+fun Context.isGame(name: String): Boolean = name in Store(this).games || try {
     val info = packageManager.getApplicationInfo(name, 0)
     @Suppress("DEPRECATION")
     val flagged = info.flags and ApplicationInfo.FLAG_IS_GAME != 0
