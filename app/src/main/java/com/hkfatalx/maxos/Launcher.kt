@@ -23,6 +23,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,24 +38,41 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 
 private enum class Panel { NONE, CONTROL, ROCKET }
 
-// Kept outside the panel so it survives closing and reopening it.
-private var torch by mutableStateOf(false)
+/** Page 0 is the widget screen, 1..n are home pages, the last one is the library. */
+private const val FIRST_HOME = 1
+
+@Composable
+fun AppTheme(content: @Composable () -> Unit) {
+    MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
+}
 
 /** Translucent "glass": cheap on weak phones, no live blur. */
+@Composable
 private fun Modifier.glass(opacity: Float, radius: Int = 28): Modifier {
     val shape = RoundedCornerShape(radius.dp)
+    val base = if (isSystemInDarkTheme()) Color(0xFF1B2038) else Color(0xFFE8ECF8)
     return clip(shape)
-        .background(Color(0xFF1B2038).copy(alpha = opacity))
-        .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+        .background(base.copy(alpha = opacity))
+        .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
 }
 
 @Composable
 fun LauncherScreen(
     apps: List<AppEntry>,
     store: Store,
+    glass: Float,
     homePresses: Int,
     forceStop: (List<String>) -> Unit,
 ) {
@@ -62,15 +80,15 @@ fun LauncherScreen(
     val byKey = remember(apps) { apps.associateBy { it.key } }
     var dock by remember { mutableStateOf(store.list("dock") ?: emptyList()) }
     var home by remember { mutableStateOf(store.list("home") ?: emptyList()) }
-    var glass by remember { mutableFloatStateOf(store.glass) }
+    var recent by remember { mutableStateOf(store.list("recent") ?: emptyList()) }
     var panel by remember { mutableStateOf(Panel.NONE) }
     var menuFor by remember { mutableStateOf<AppEntry?>(null) }
 
-    // First run: fill the dock and the first page so the screen is never empty.
+    // First run: phone, messages, browser and camera in the dock.
     LaunchedEffect(apps) {
         if (apps.isEmpty() || store.list("dock") != null) return@LaunchedEffect
-        dock = apps.take(4).map { it.key }
-        home = apps.drop(4).take(8).map { it.key }
+        dock = context.defaultDock(apps)
+        home = apps.map { it.key }.filter { it !in dock }.take(16)
         store.save("dock", dock)
         store.save("home", home)
     }
@@ -78,77 +96,109 @@ fun LauncherScreen(
     fun setDock(keys: List<String>) { dock = keys; store.save("dock", keys) }
     fun setHome(keys: List<String>) { home = keys; store.save("home", keys) }
 
-    val homeApps = home.mapNotNull { byKey[it] }
-    // Page 0: widgets + 8 apps. Next pages: 20 apps each. Last page: library.
-    val extra = homeApps.drop(8).chunked(20)
-    val pages = 1 + extra.size + 1
-    val pager = rememberPagerState { pages }
+    val open: (AppEntry) -> Unit = {
+        recent = (listOf(it.key) + recent).distinct().take(8)
+        store.save("recent", recent)
+        context.launch(it)
+    }
+    val hold: (AppEntry) -> Unit = { menuFor = it }
 
+    val homeApps = home.mapNotNull { byKey[it] }
+    val suggestions = (recent + home).distinct().mapNotNull { byKey[it] }.take(8)
+    val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    val screen = LocalConfiguration.current.screenHeightDp
+    // How many icon rows fit, so nothing is cut on small screens or big fonts.
+    val rowHeight = 80 + (16 * fontScale).toInt()
+    val firstRows = ((screen - 170 * fontScale.toInt() - 230) / rowHeight).coerceIn(2, 6)
+    val otherRows = ((screen - 200) / rowHeight).coerceIn(3, 7)
+    val first = homeApps.take(firstRows * 4)
+    val rest = homeApps.drop(firstRows * 4).chunked(otherRows * 4)
+    val homeCount = 1 + rest.size
+    val pages = homeCount + 2
+    val pager = rememberPagerState(initialPage = FIRST_HOME) { pages }
+    val focus = LocalFocusManager.current
+
+    LaunchedEffect(pager.currentPage) { focus.clearFocus() }
     LaunchedEffect(homePresses) {
         if (homePresses > 0) {
             panel = Panel.NONE
             menuFor = null
-            pager.animateScrollToPage(0)
+            pager.animateScrollToPage(FIRST_HOME)
         }
     }
+    val scope = rememberCoroutineScope()
     BackHandler {
         when {
             menuFor != null -> menuFor = null
             panel != Panel.NONE -> panel = Panel.NONE
+            else -> scope.launch { pager.animateScrollToPage(FIRST_HOME) }
         }
     }
 
-    val open: (AppEntry) -> Unit = { context.launch(it) }
-    val hold: (AppEntry) -> Unit = { menuFor = it }
+    // Signed distance (in pages) from the home area: negative left, positive right.
+    // Read only while drawing, so swiping does not recompose the screen.
+    fun outside(): Float {
+        val position = pager.currentPage + pager.currentPageOffsetFraction
+        return when {
+            position < FIRST_HOME -> position - FIRST_HOME
+            position > homeCount -> position - homeCount
+            else -> 0f
+        }
+    }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            HorizontalPager(pager, Modifier.weight(1f)) { page ->
-                when {
-                    page == pages - 1 -> Library(apps, glass, open, hold)
-                    else -> Column(
-                        Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                var total = 0f
-                                detectVerticalDragGestures(
-                                    onDragStart = { total = 0f },
-                                    onDragEnd = { if (total > 120f) panel = Panel.CONTROL },
-                                ) { _, amount -> total += amount }
-                            }
-                            .pointerInput(Unit) { detectTapGestures(onLongPress = { panel = Panel.CONTROL }) }
-                            .verticalScroll(rememberScrollState(), enabled = false)
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        if (page == 0) {
-                            Row(Modifier.height(150.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                ClockWidget(Modifier.weight(1f).fillMaxHeight())
-                                BatteryWidget(Modifier.weight(1f).fillMaxHeight())
-                            }
-                            CalendarWidget(Modifier.fillMaxWidth().height(180.dp))
-                            AppRows(homeApps.take(8), true, open, hold)
-                        } else {
-                            AppRows(extra.getOrElse(page - 1) { emptyList() }, true, open, hold)
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            drawRect(Color.Black, alpha = 0.6f * kotlin.math.abs(outside()).coerceAtMost(1f))
+        }
+    ) {
+        HorizontalPager(pager, Modifier.fillMaxSize().systemBarsPadding()) { page ->
+            when (page) {
+                0 -> Today(suggestions, glass, fontScale, open, hold) { panel = Panel.ROCKET }
+                pages - 1 -> Library(apps, suggestions, glass, open, hold)
+                else -> Column(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            var total = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { total = 0f },
+                                onDragEnd = { if (total > 120f) panel = Panel.CONTROL },
+                            ) { _, amount -> total += amount }
                         }
+                        .pointerInput(Unit) { detectTapGestures(onLongPress = { panel = Panel.CONTROL }) }
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (page == FIRST_HOME) {
+                        Row(Modifier.height((150 * fontScale).dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            ClockWidget(Modifier.weight(1f).fillMaxHeight())
+                            DateWidget(Modifier.weight(1f).fillMaxHeight())
+                        }
+                        AppRows(first, open, hold)
+                    } else {
+                        AppRows(rest.getOrElse(page - FIRST_HOME - 1) { emptyList() }, open, hold)
                     }
                 }
             }
+        }
 
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                repeat(pages) {
+        // Dock and page dots slide away together with the home pages.
+        Column(
+            Modifier.align(Alignment.BottomCenter).systemBarsPadding()
+                .graphicsLayer { translationX = -outside().coerceIn(-1f, 1f) * size.width },
+        ) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
+                repeat(homeCount) {
+                    val selected = it + FIRST_HOME == pager.currentPage
                     Box(
                         Modifier.padding(3.dp).size(7.dp)
-                            .background(Color.White.copy(alpha = if (it == pager.currentPage) 1f else 0.4f), CircleShape)
+                            .background(Color.White.copy(alpha = if (selected) 1f else 0.4f), CircleShape)
                     )
                 }
             }
             Row(
                 Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-                    .fillMaxWidth().glass(glass, 32).padding(vertical = 12.dp),
+                    .widthIn(max = 520.dp).fillMaxWidth().glass(glass, 32).padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 dock.mapNotNull { byKey[it] }.forEach {
@@ -166,7 +216,7 @@ fun LauncherScreen(
 
         when (panel) {
             Panel.CONTROL -> Sheet({ panel = Panel.NONE }, top = true) {
-                ControlCenter(glass, { glass = it; store.glass = it }) { panel = Panel.ROCKET }
+                ControlCenter { panel = Panel.ROCKET }
             }
             Panel.ROCKET -> Sheet({ panel = Panel.NONE }, top = false) {
                 Rocket(apps) { panel = Panel.NONE; forceStop(it) }
@@ -205,6 +255,46 @@ fun LauncherScreen(
     }
 }
 
+/** Widget screen, to the left of the first home page. */
+@Composable
+private fun Today(
+    suggestions: List<AppEntry>,
+    glass: Float,
+    fontScale: Float,
+    open: (AppEntry) -> Unit,
+    hold: (AppEntry) -> Unit,
+    openRocket: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (suggestions.isNotEmpty()) Box(Modifier.fillMaxWidth().glass(glass).padding(vertical = 14.dp)) {
+                AppRows(suggestions, open, hold, labels = false)
+            }
+            CalendarWidget(Modifier.fillMaxWidth().height((200 * fontScale).dp))
+            Row(Modifier.height((160 * fontScale).dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                ClockWidget(Modifier.weight(1f).fillMaxHeight())
+                BatteryWidget(Modifier.weight(1f).fillMaxHeight())
+            }
+            MenuCard("🚀  " + stringResource(R.string.rocket), openRocket)
+        }
+    }
+}
+
+@Composable
+private fun MenuCard(text: String, action: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ink)
+            .clickable(onClick = action).padding(18.dp)
+    ) { Text(text, color = Fg, fontSize = 16.sp) }
+}
+
 private fun List<String>.moved(key: String, step: Int): List<String> {
     val from = indexOf(key)
     val to = from + step
@@ -215,9 +305,9 @@ private fun List<String>.moved(key: String, step: Int): List<String> {
 @Composable
 private fun AppRows(
     apps: List<AppEntry>,
-    labels: Boolean,
     open: (AppEntry) -> Unit,
     hold: (AppEntry) -> Unit,
+    labels: Boolean = true,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         apps.chunked(4).forEach { row ->
@@ -242,7 +332,11 @@ private fun AppIcon(
         modifier.combinedClickable(onClick = { open(app) }, onLongClick = { hold(app) }),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(app.icon, app.label, Modifier.size(60.dp).clip(RoundedCornerShape(15.dp)))
+        // Shrinks to the available cell, never larger than 60dp.
+        Image(
+            app.icon, app.label,
+            Modifier.widthIn(max = 60.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(23)),
+        )
         if (label) Text(
             app.label, color = Color.White, fontSize = 12.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
@@ -255,19 +349,26 @@ private fun AppIcon(
 @Composable
 private fun Library(
     apps: List<AppEntry>,
+    suggestions: List<AppEntry>,
     glass: Float,
     open: (AppEntry) -> Unit,
     hold: (AppEntry) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     val found = remember(apps, query) { apps.filter { it.label.contains(query.trim(), ignoreCase = true) } }
-    val groups = remember(apps) { apps.groupBy { categoryName(it.category) } }
+    val categories = remember(apps) { apps.groupBy { categoryName(it.category) } }
+    val groups = if (suggestions.isEmpty()) categories
+        else linkedMapOf(R.string.suggestions to suggestions) + categories
     var openGroup by remember { mutableStateOf<Int?>(null) }
     BackHandler(openGroup != null || query.isNotEmpty()) { openGroup = null; query = "" }
+    val columns = if (LocalConfiguration.current.screenWidthDp >= 600) 4 else 2
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Box(Modifier.fillMaxWidth().glass(glass, 24).padding(horizontal = 18.dp, vertical = 13.dp)) {
-            if (query.isEmpty()) Text(stringResource(R.string.search), color = Color.White.copy(alpha = 0.7f))
+            if (query.isEmpty()) Text(
+                stringResource(R.string.search), color = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.align(Alignment.Center),
+            )
             BasicTextField(
                 query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
@@ -279,147 +380,76 @@ private fun Library(
         if (query.isNotBlank() || group != null) {
             val list = if (query.isNotBlank()) found else groups[group].orEmpty()
             LazyVerticalGrid(
-                GridCells.Fixed(4),
-                Modifier.fillMaxSize().glass(glass),
-                contentPadding = PaddingValues(10.dp),
+                GridCells.Fixed(columns * 2),
+                Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (query.isBlank() && group != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                    MenuButton("‹  " + stringResource(group)) { openGroup = null }
+                    Text(
+                        "‹  " + stringResource(group), color = Color.White, fontSize = 18.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { openGroup = null }.padding(10.dp),
+                    )
                 }
                 items(list, key = { it.key }) { AppIcon(it, true, Modifier, open, hold) }
             }
         } else {
             LazyVerticalGrid(
-                GridCells.Adaptive(150.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                GridCells.Fixed(columns),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(groups.keys.toList(), key = { it }) { name ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Column(
-                            Modifier.fillMaxWidth().aspectRatio(1f).glass(glass)
-                                .clickable { openGroup = name }.padding(12.dp),
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            val preview = groups[name].orEmpty().take(4)
-                            repeat(2) { row ->
-                                Row {
-                                    repeat(2) { column ->
-                                        val app = preview.getOrNull(row * 2 + column)
-                                        if (app == null) Spacer(Modifier.weight(1f))
-                                        else AppIcon(app, false, Modifier.weight(1f), open, hold)
-                                    }
-                                }
-                            }
-                        }
-                        Text(stringResource(name), color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
-                    }
+                    Folder(stringResource(name), groups[name].orEmpty(), glass, open, hold) { openGroup = name }
                 }
             }
         }
     }
 }
 
+/** Three big icons plus a cluster of small ones that opens the whole category. */
 @Composable
-private fun Sheet(close: () -> Unit, top: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
-            .pointerInput(Unit) { detectTapGestures { close() } }
-            .systemBarsPadding().padding(12.dp),
-        contentAlignment = if (top) Alignment.TopCenter else Alignment.BottomCenter,
-    ) {
+private fun Folder(
+    name: String,
+    apps: List<AppEntry>,
+    glass: Float,
+    open: (AppEntry) -> Unit,
+    hold: (AppEntry) -> Unit,
+    expand: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Ink)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
-    }
-}
-
-@Composable
-private fun Title(text: String) =
-    Text(text, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-
-@Composable
-private fun MenuButton(text: String, modifier: Modifier = Modifier, active: Boolean = false, action: () -> Unit) {
-    Box(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp))
-            .background(if (active) Color(0xFF4C6FFF) else Color.White.copy(alpha = 0.12f))
-            .clickable(onClick = action).padding(horizontal = 14.dp, vertical = 10.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) { Text(text, color = Color.White, fontSize = 15.sp) }
-}
-
-@Composable
-private fun ControlCenter(glass: Float, setGlass: (Float) -> Unit, openRocket: () -> Unit) {
-    val context = LocalContext.current
-    val audio = remember { context.getSystemService(AudioManager::class.java) }
-    val max = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
-
-    @Composable
-    fun RowScope.tile(text: Int, active: Boolean = false, action: () -> Unit) =
-        MenuButton(stringResource(text), Modifier.weight(1f), active, action)
-
-    Title(stringResource(R.string.control))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        tile(R.string.internet) { context.open(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
-        tile(R.string.bluetooth) { context.open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        tile(R.string.flashlight, torch) { if (context.setTorch(!torch)) torch = !torch }
-        tile(R.string.display) { context.open(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        tile(R.string.rocket) { openRocket() }
-        tile(R.string.settings) { context.open(Intent(Settings.ACTION_SETTINGS)) }
-    }
-    Text(stringResource(R.string.volume), color = Color.White, fontSize = 13.sp)
-    Slider(
-        volume,
-        {
-            volume = it
-            // Do Not Disturb can forbid volume changes; ignore instead of crashing.
-            runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0) }
-        },
-        valueRange = 0f..max.toFloat(),
-    )
-    Text(stringResource(R.string.glass), color = Color.White, fontSize = 13.sp)
-    Slider(glass, setGlass, valueRange = 0.1f..0.9f)
-    MenuButton(stringResource(R.string.wallpaper)) { context.open(Intent(Intent.ACTION_SET_WALLPAPER)) }
-    MenuButton(stringResource(R.string.default_launcher)) { context.requestDefaultLauncher() }
-}
-
-@Composable
-private fun ColumnScope.Rocket(apps: List<AppEntry>, start: (List<String>) -> Unit) {
-    val context = LocalContext.current
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    val packages = remember(apps) { apps.distinctBy { it.component.packageName } }
-
-    Title("🚀 " + stringResource(R.string.rocket))
-    Text(remember { context.memoryText() }, color = Color.White)
-    Text(remember { context.storageText() }, color = Color.White)
-    MenuButton(stringResource(R.string.clean)) { context.openStorageCleaner() }
-    Title(stringResource(R.string.stop_title))
-    Text(stringResource(R.string.stop_help), color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-    LazyColumn(Modifier.height(260.dp)) {
-        items(packages, key = { it.key }) { app ->
-            val name = app.component.packageName
-            val toggle = { selected = if (name in selected) selected - name else selected + name }
-            Row(
-                Modifier.fillMaxWidth().clickable { toggle() }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(app.icon, null, Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)))
-                Text(app.label, color = Color.White, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                Checkbox(name in selected, { toggle() })
+            Modifier.fillMaxWidth().aspectRatio(1f).glass(glass).clickable(onClick = expand).padding(12.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            repeat(2) { row ->
+                Row {
+                    repeat(2) { column ->
+                        val index = row * 2 + column
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            if (index == 3 && apps.size > 4) {
+                                Column(
+                                    Modifier.size(60.dp).clickable(onClick = expand),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    apps.drop(3).take(4).chunked(2).forEach { pair ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            pair.forEach {
+                                                Image(it.icon, null, Modifier.size(28.dp).clip(RoundedCornerShape(23)))
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                apps.getOrNull(index)?.let { AppIcon(it, false, Modifier, open, hold) }
+                            }
+                        }
+                    }
+                }
             }
         }
-    }
-    MenuButton(stringResource(R.string.stop_start, selected.size), active = selected.isNotEmpty()) {
-        if (selected.isNotEmpty()) start(selected.toList())
+        Text(
+            name, color = Color.White, fontSize = 13.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }

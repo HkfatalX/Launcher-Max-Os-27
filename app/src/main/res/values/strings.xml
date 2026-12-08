@@ -36,4 +36,11 @@
     <string name="default_launcher">Set as default launcher</string>
     <string name="wallpaper">Change wallpaper</string>
     <string name="close">Close</string>
+    <string name="suggestions">Suggestions</string>
+    <string name="launcher_settings">Launcher settings</string>
+    <string name="setup_help">To change your home screen, allow Max OS 27 to be your home app. You can switch back at any time.</string>
+    <string name="choose_in_settings">Choose in system settings</string>
+    <string name="is_default">Max OS 27 is your home screen.</string>
+    <string name="show_home">Go to home screen</string>
+    <string name="change_launcher">Change home app</string>
 </resources>

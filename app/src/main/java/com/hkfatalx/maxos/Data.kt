@@ -27,7 +27,6 @@ fun loadApps(context: Context): List<AppEntry> {
     val size = (60 * context.resources.displayMetrics.density).toInt()
     val collator = Collator.getInstance()
     return launcher.getActivityList(null, Process.myUserHandle())
-        .filter { it.componentName.packageName != context.packageName }
         .map {
             AppEntry(
                 key = it.componentName.flattenToString(),

@@ -5,6 +5,8 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.provider.MediaStore
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
@@ -61,18 +63,28 @@ fun Context.storageText(): String {
 
 private fun Context.size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)
 
-fun Context.requestDefaultLauncher() {
+fun Context.isDefaultLauncher(): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val roles = getSystemService(RoleManager::class.java)
-        if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
-            // The role dialog must be started for a result, without NEW_TASK.
-            (this as? android.app.Activity)?.startActivityForResult(
-                roles.createRequestRoleIntent(RoleManager.ROLE_HOME), 1
-            )
-            return
-        }
+        if (roles.isRoleAvailable(RoleManager.ROLE_HOME)) return roles.isRoleHeld(RoleManager.ROLE_HOME)
     }
-    open(Intent(Settings.ACTION_HOME_SETTINGS))
+    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    return packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+        ?.activityInfo?.packageName == packageName
+}
+
+/** Phone, messages, browser and camera, as far as this phone has them. */
+fun Context.defaultDock(apps: List<AppEntry>): List<String> {
+    val wanted = listOf(
+        Intent(Intent.ACTION_DIAL),
+        Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")),
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")),
+        Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+    )
+    return wanted.mapNotNull { intent ->
+        val name = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        apps.firstOrNull { it.component.packageName == name }?.key
+    }.distinct()
 }
 
 fun Context.setTorch(on: Boolean): Boolean = try {

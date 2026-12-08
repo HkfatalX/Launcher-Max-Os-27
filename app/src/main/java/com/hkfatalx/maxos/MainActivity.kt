@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +20,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private var apps by mutableStateOf(emptyList<AppEntry>())
     private var homePresses by mutableIntStateOf(0)
+    private var glass by mutableFloatStateOf(0.35f)
     private val stopQueue = ArrayDeque<String>()
     private var waitingForReturn = false
     private val worker = Executors.newSingleThreadExecutor()
@@ -39,7 +41,8 @@ class MainActivity : ComponentActivity() {
         getSystemService(LauncherApps::class.java).registerCallback(packageCallback, main)
         reload()
         val store = Store(this)
-        setContent { LauncherScreen(apps, store, homePresses, ::forceStopQueue) }
+        glass = store.glass
+        setContent { AppTheme { LauncherScreen(apps, store, glass, homePresses, ::forceStopQueue) } }
     }
 
     private fun reload() {
@@ -68,6 +71,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Settings may have changed it.
+        glass = Store(this).glass
         if (waitingForReturn) {
             waitingForReturn = false
             main.post { openNextInQueue() }

@@ -20,12 +20,19 @@
             android:screenOrientation="userPortrait"
             android:stateNotNeeded="true"
             android:clearTaskOnLaunch="true"
+            android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+        </activity>
+        <activity
+            android:name=".SetupActivity"
+            android:exported="true"
+            android:taskAffinity="com.hkfatalx.maxos.settings"
+            android:theme="@style/Theme.MaxOS.Setup">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

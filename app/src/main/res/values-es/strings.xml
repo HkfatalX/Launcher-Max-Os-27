@@ -36,4 +36,11 @@
     <string name="default_launcher">Usar como launcher predeterminado</string>
     <string name="wallpaper">Cambiar fondo de pantalla</string>
     <string name="close">Cerrar</string>
+    <string name="suggestions">Sugerencias</string>
+    <string name="launcher_settings">Ajustes del launcher</string>
+    <string name="setup_help">Para cambiar tu pantalla de inicio, permite que Max OS 27 sea la app de inicio. Puedes volver cuando quieras.</string>
+    <string name="choose_in_settings">Elegir en los ajustes de Android</string>
+    <string name="is_default">Max OS 27 es tu pantalla de inicio.</string>
+    <string name="show_home">Ir a la pantalla de inicio</string>
+    <string name="change_launcher">Cambiar app de inicio</string>
 </resources>
