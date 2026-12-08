@@ -1,0 +1,80 @@
+package com.hkfatalx.maxos
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
+import android.os.Process
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import java.text.Collator
+
+data class AppEntry(
+    val key: String,
+    val label: String,
+    val component: ComponentName,
+    val category: Int,
+    val icon: ImageBitmap,
+)
+
+/** Call off the main thread: decodes every icon once at a fixed size. */
+fun loadApps(context: Context): List<AppEntry> {
+    val launcher = context.getSystemService(LauncherApps::class.java)
+    val size = (60 * context.resources.displayMetrics.density).toInt()
+    val collator = Collator.getInstance()
+    return launcher.getActivityList(null, Process.myUserHandle())
+        .filter { it.componentName.packageName != context.packageName }
+        .map {
+            AppEntry(
+                key = it.componentName.flattenToString(),
+                label = it.label.toString(),
+                component = it.componentName,
+                category = it.applicationInfo.category,
+                icon = render(it.getIcon(0), size).asImageBitmap(),
+            )
+        }
+        .sortedWith { a, b -> collator.compare(a.label, b.label) }
+}
+
+private fun render(drawable: Drawable, size: Int): Bitmap {
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    if (drawable is AdaptiveIconDrawable) {
+        // Draw the layers full-bleed so the UI can apply its own rounded shape.
+        val extra = size / 4
+        listOfNotNull(drawable.background, drawable.foreground).forEach {
+            it.setBounds(-extra, -extra, size + extra, size + extra)
+            it.draw(canvas)
+        }
+    } else {
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+    }
+    return bitmap
+}
+
+fun categoryName(category: Int): Int = when (category) {
+    ApplicationInfo.CATEGORY_GAME -> R.string.cat_game
+    ApplicationInfo.CATEGORY_SOCIAL -> R.string.cat_social
+    ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO, ApplicationInfo.CATEGORY_IMAGE -> R.string.cat_media
+    ApplicationInfo.CATEGORY_PRODUCTIVITY -> R.string.cat_work
+    else -> R.string.cat_other
+}
+
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("layout", Context.MODE_PRIVATE)
+
+    fun list(name: String): List<String>? =
+        prefs.getString(name, null)?.split('\n')?.filter { it.isNotEmpty() }
+
+    fun save(name: String, keys: List<String>) =
+        prefs.edit().putString(name, keys.joinToString("\n")).apply()
+
+    var glass: Float
+        get() = prefs.getFloat("glass", 0.35f)
+        set(value) = prefs.edit().putFloat("glass", value).apply()
+}

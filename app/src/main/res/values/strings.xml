@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search">Search apps</string>
+    <string name="library">App library</string>
+    <string name="cat_game">Games</string>
+    <string name="cat_social">Social</string>
+    <string name="cat_media">Photos, music and video</string>
+    <string name="cat_work">Productivity</string>
+    <string name="cat_other">Other</string>
+    <string name="add_home">Add to home</string>
+    <string name="remove_home">Remove from home</string>
+    <string name="add_dock">Add to dock</string>
+    <string name="remove_dock">Remove from dock</string>
+    <string name="move_left">Move left</string>
+    <string name="move_right">Move right</string>
+    <string name="app_info">App info</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="dock_full">The dock holds 4 apps</string>
+    <string name="unavailable">Not available on this phone</string>
+    <string name="battery">Battery</string>
+    <string name="rocket">Optimize</string>
+    <string name="memory_free">Free memory: %1$s of %2$s</string>
+    <string name="storage_free">Free storage: %1$s of %2$s</string>
+    <string name="clean">Free up storage</string>
+    <string name="stop_title">Force stop apps</string>
+    <string name="stop_help">Pick the apps. Each one opens its system screen: tap Force stop, then go back.</string>
+    <string name="stop_start">Start (%1$d)</string>
+    <string name="control">Control center</string>
+    <string name="internet">Internet</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="flashlight">Flashlight</string>
+    <string name="display">Display</string>
+    <string name="volume">Media volume</string>
+    <string name="settings">Settings</string>
+    <string name="glass">Glass opacity</string>
+    <string name="default_launcher">Set as default launcher</string>
+    <string name="wallpaper">Change wallpaper</string>
+    <string name="close">Close</string>
+</resources>

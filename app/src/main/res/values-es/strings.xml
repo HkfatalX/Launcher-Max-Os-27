@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search">Buscar apps</string>
+    <string name="library">Biblioteca de apps</string>
+    <string name="cat_game">Juegos</string>
+    <string name="cat_social">Social</string>
+    <string name="cat_media">Fotos, música y video</string>
+    <string name="cat_work">Productividad</string>
+    <string name="cat_other">Otros</string>
+    <string name="add_home">Añadir a inicio</string>
+    <string name="remove_home">Quitar de inicio</string>
+    <string name="add_dock">Añadir al dock</string>
+    <string name="remove_dock">Quitar del dock</string>
+    <string name="move_left">Mover a la izquierda</string>
+    <string name="move_right">Mover a la derecha</string>
+    <string name="app_info">Información de la app</string>
+    <string name="uninstall">Desinstalar</string>
+    <string name="dock_full">El dock admite 4 apps</string>
+    <string name="unavailable">No disponible en este teléfono</string>
+    <string name="battery">Batería</string>
+    <string name="rocket">Optimizar</string>
+    <string name="memory_free">Memoria libre: %1$s de %2$s</string>
+    <string name="storage_free">Almacenamiento libre: %1$s de %2$s</string>
+    <string name="clean">Liberar almacenamiento</string>
+    <string name="stop_title">Forzar detención de apps</string>
+    <string name="stop_help">Elige las apps. Cada una abre su pantalla del sistema: toca Forzar detención y vuelve.</string>
+    <string name="stop_start">Empezar (%1$d)</string>
+    <string name="control">Centro de control</string>
+    <string name="internet">Internet</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="flashlight">Linterna</string>
+    <string name="display">Pantalla</string>
+    <string name="volume">Volumen multimedia</string>
+    <string name="settings">Ajustes</string>
+    <string name="glass">Opacidad del cristal</string>
+    <string name="default_launcher">Usar como launcher predeterminado</string>
+    <string name="wallpaper">Cambiar fondo de pantalla</string>
+    <string name="close">Cerrar</string>
+</resources>
