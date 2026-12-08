@@ -1,0 +1,2 @@
+  * ServiceRecord{65093a7 u0 com.hkfatalx.maxos/.GameService}
+    isForeground=true foregroundId=1 types=40000000 foregroundNoti=Notification(channel=game shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x42 color=0x00000000 vis=PRIVATE)
