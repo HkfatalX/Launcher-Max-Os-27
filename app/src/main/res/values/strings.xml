@@ -43,4 +43,21 @@
     <string name="is_default">Max OS 27 is your home screen.</string>
     <string name="show_home">Go to home screen</string>
     <string name="change_launcher">Change home app</string>
+    <string name="unused_title">Recently used apps</string>
+    <string name="unused_help">Apps opened in the last 24 hours. Android does not tell which ones are running. A stopped app sends no notifications until you open it again. Chat, calls, keyboard and protected apps stay out.</string>
+    <string name="allow_usage">Allow usage access</string>
+    <string name="allow_overlay">Allow display over other apps</string>
+    <string name="nothing_to_stop">No apps to suggest right now.</string>
+    <string name="protect">Protect</string>
+    <string name="clear_protected">Clear protected apps (%1$d)</string>
+    <string name="game_title">Game assistant</string>
+    <string name="game_about">Shows a small button at the left edge while a game is open. Press and hold it to see apps you can stop. Some games do not allow buttons over them.</string>
+    <string name="game_enable">Turn on assistant</string>
+    <string name="game_help">Tap an app, press Force stop, then go back to the game.</string>
+    <string name="game_call">Call detected. Chat apps are left out of the list.</string>
+    <string name="turn_off">Tap to turn off</string>
+    <string name="vpn_about">A VPN does not speed up your internet and often raises game ping. It can help only if your provider has a bad route. Test with and without it.</string>
+    <string name="vpn_proton">Proton VPN: free plan with no data limit, for privacy</string>
+    <string name="vpn_warp">Cloudflare 1.1.1.1 (WARP): protects the connection, keeps your region</string>
+    <string name="vpn_restricted">VPN use is restricted where you are. Check local law before using one.</string>
 </resources>

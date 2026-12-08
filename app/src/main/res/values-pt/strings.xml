@@ -43,4 +43,21 @@
     <string name="is_default">O Max OS 27 é a sua tela inicial.</string>
     <string name="show_home">Ir para a tela inicial</string>
     <string name="change_launcher">Trocar app de início</string>
+    <string name="unused_title">Apps usados recentemente</string>
+    <string name="unused_help">Apps abertos nas últimas 24 horas. O Android não informa quais estão rodando. Um app parado não envia notificações até você abri-lo de novo. Conversas, ligações, teclado e protegidos ficam de fora.</string>
+    <string name="allow_usage">Permitir acesso ao uso</string>
+    <string name="allow_overlay">Permitir sobrepor outros apps</string>
+    <string name="nothing_to_stop">Nenhum app para sugerir agora.</string>
+    <string name="protect">Proteger</string>
+    <string name="clear_protected">Limpar apps protegidos (%1$d)</string>
+    <string name="game_title">Assistente de jogo</string>
+    <string name="game_about">Mostra um botão pequeno na borda esquerda enquanto um jogo está aberto. Segure para ver apps que você pode parar. Alguns jogos não aceitam botões por cima.</string>
+    <string name="game_enable">Ativar assistente</string>
+    <string name="game_help">Toque num app, use Forçar parada e volte ao jogo.</string>
+    <string name="game_call">Chamada detectada. Apps de conversa ficam fora da lista.</string>
+    <string name="turn_off">Toque para desativar</string>
+    <string name="vpn_about">VPN não acelera a internet e muitas vezes aumenta o ping nos jogos. Só pode ajudar se sua operadora tiver uma rota ruim. Teste com e sem.</string>
+    <string name="vpn_proton">Proton VPN: plano grátis sem limite de dados, para privacidade</string>
+    <string name="vpn_warp">Cloudflare 1.1.1.1 (WARP): protege a conexão, mantém sua região</string>
+    <string name="vpn_restricted">O uso de VPN é restrito onde você está. Confira a lei local antes de usar.</string>
 </resources>

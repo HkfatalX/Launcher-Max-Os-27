@@ -28,6 +28,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 class SetupActivity : ComponentActivity() {
     private var isDefault by mutableStateOf(false)
 
+    private var resumes by mutableIntStateOf(0)
+    private val stopQueue = ArrayDeque<String>()
+    private var waitingForReturn = false
+
+    private val notificationRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private val roleRequest =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             isDefault = isDefaultLauncher()
@@ -46,6 +53,34 @@ class SetupActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isDefault = isDefaultLauncher()
+        resumes++
+        GameService.sync(this)
+        if (waitingForReturn) {
+            waitingForReturn = false
+            window.decorView.post { openNext() }
+        }
+    }
+
+    private fun openNext() {
+        val next = stopQueue.removeFirstOrNull() ?: return
+        try {
+            startActivity(detailsIntent(next))
+            waitingForReturn = true
+        } catch (e: Exception) {
+            toast(R.string.unavailable)
+        }
+    }
+
+    private fun forceStop(packages: List<String>) {
+        stopQueue.clear()
+        stopQueue.addAll(packages)
+        openNext()
+    }
+
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            notificationRequest.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     private fun askToBeDefault() {
@@ -87,6 +122,10 @@ class SetupActivity : ComponentActivity() {
                 Text(stringResource(R.string.glass), color = Fg)
                 Slider(glass, { glass = it; store.glass = it }, valueRange = 0.1f..0.9f)
                 MenuButton(stringResource(R.string.wallpaper)) { open(Intent(Intent.ACTION_SET_WALLPAPER)) }
+                UnusedApps(store, resumes, ::forceStop)
+                GameAssistant(store, resumes, ::askNotifications)
+                VpnSection()
+                Title(stringResource(R.string.settings))
                 MenuButton(stringResource(R.string.change_launcher)) { chooseInSettings() }
                 MenuButton(stringResource(R.string.app_info)) { open(detailsIntent(packageName)) }
             }

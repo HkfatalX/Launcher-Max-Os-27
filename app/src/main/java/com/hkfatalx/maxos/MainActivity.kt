@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Settings may have changed it.
         glass = Store(this).glass
+        GameService.sync(this)
         if (waitingForReturn) {
             waitingForReturn = false
             main.post { openNextInQueue() }

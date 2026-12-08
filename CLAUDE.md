@@ -8,6 +8,8 @@ Launcher Android estilo iOS, sem anúncios. Responder em português; o dono usa 
 - SetupActivity.kt: ícone do app; pede ROLE_HOME e guarda as configurações
 - Panels.kt: central de controle, foguete, menus
 - Widgets.kt: relógio, bateria, calendário, data
+- Usage.kt: acesso ao uso, apps protegidos · GameService.kt: botão no jogo · Tools.kt: ferramentas e VPN
+- tests/smoke.sh + workflow Test: emulador; prints no branch ci-screens
 - Data.kt: apps, ícones e layout salvo · System.kt: chamadas ao Android
 - Textos: res/values (en), values-pt, values-es
 

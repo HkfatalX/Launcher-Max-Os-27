@@ -73,6 +73,14 @@ class Store(context: Context) {
     fun save(name: String, keys: List<String>) =
         prefs.edit().putString(name, keys.joinToString("\n")).apply()
 
+    var gameAssistant: Boolean
+        get() = prefs.getBoolean("game", false)
+        set(value) = prefs.edit().putBoolean("game", value).apply()
+
+    var protectedApps: Set<String>
+        get() = prefs.getStringSet("protected", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("protected", value).apply()
+
     var glass: Float
         get() = prefs.getFloat("glass", 0.35f)
         set(value) = prefs.edit().putFloat("glass", value).apply()
